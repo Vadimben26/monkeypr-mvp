@@ -9,6 +9,8 @@ import {
   DEMO_ENTRIES,
   DEMO_PROFILE,
   EVIDENCE_LABEL,
+  FREQUENCY_LABEL,
+  FREQUENCY_SHORT,
   IncomeEntry,
   METHOD_LABEL,
   ML_LABEL_TEXT,
@@ -201,12 +203,12 @@ export default function Prove() {
                       <Select label="What is it?" value={e.type} options={TYPE_LABEL} onChange={(v) => update(e.id, { type: v })} />
                     </div>
                     <label className="block">
-                      <span className="label">Amount (€)</span>
+                      <span className="label">{e.frequency === "irregular" ? "Total over the last 12 months (€)" : e.frequency === "weekly" ? "Amount per week (€)" : e.frequency === "monthly" ? "Amount per month (€)" : "Amount (€)"}</span>
                       <input type="number" min={0} inputMode="decimal" className="field" value={e.amount || ""} placeholder="0"
                         onChange={(ev) => update(e.id, { amount: Number(ev.target.value) })} />
                     </label>
                     <Select label="How often?" value={e.frequency}
-                      options={{ monthly: "Every month", one_off: "One time" }}
+                      options={FREQUENCY_LABEL}
                       onChange={(v) => update(e.id, { frequency: v })} />
                     <Select label="How did you receive it?" value={e.method} options={METHOD_LABEL} onChange={(v) => update(e.id, { method: v })} />
                     <Select label="Who paid you?" value={e.payer} options={PAYER_LABEL} onChange={(v) => update(e.id, { payer: v })} />
@@ -304,7 +306,17 @@ export default function Prove() {
               </div>
             ))}
 
-            {/* 3. What to do, riskiest source first */}
+            {/* 3. What this user's goal requires */}
+            {result.purpose && (
+              <div className="card mt-6 border border-black/10">
+                <h2 className="font-black">{result.purpose.title}</h2>
+                <ul className="mt-2 space-y-1 text-sm text-black/70">
+                  {result.purpose.items.map((x) => <li key={x}>☐ {x}</li>)}
+                </ul>
+              </div>
+            )}
+
+            {/* 4. What to do, riskiest source first */}
             <h2 className="mt-8 text-lg font-black">What to do, source by source</h2>
             <p className="text-sm text-black/50">Riskiest first. Gather the documents and your file is solid.</p>
             <div className="mt-3 space-y-3">
@@ -314,7 +326,7 @@ export default function Prove() {
                     <div>
                       <b>{TYPE_LABEL[r.entry.type]}</b>
                       <div className="text-sm text-black/50">
-                        {eur(r.entry.amount)} {r.entry.frequency === "monthly" ? "/ month" : "one-off"} · {METHOD_LABEL[r.entry.method].split(" (")[0]} · {PAYER_LABEL[r.entry.payer].split(" (")[0]}
+                        {eur(r.entry.amount)} {FREQUENCY_SHORT[r.entry.frequency]} · {METHOD_LABEL[r.entry.method].split(" (")[0]} · {PAYER_LABEL[r.entry.payer].split(" (")[0]}
                       </div>
                     </div>
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${LEVEL[r.level].badge}`}>{LEVEL[r.level].label}</span>

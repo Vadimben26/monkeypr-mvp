@@ -18,7 +18,22 @@ export type IncomeType =
 export type Method = "bank_transfer" | "payment_app" | "cheque" | "cash" | "crypto_wallet";
 export type Payer = "employer" | "platform" | "institution" | "family" | "friend" | "unknown";
 export type Evidence = "official" | "statement_only" | "none";
-export type Frequency = "one_off" | "monthly";
+export type Frequency = "one_off" | "weekly" | "monthly" | "irregular";
+
+export const FREQUENCY_LABEL: Record<Frequency, string> = {
+  monthly: "Every month",
+  weekly: "Every week",
+  irregular: "Irregularly (enter the total for the last 12 months)",
+  one_off: "One time",
+};
+
+// How the amount is shown next to a source
+export const FREQUENCY_SHORT: Record<Frequency, string> = {
+  monthly: "/ month",
+  weekly: "/ week",
+  irregular: "over 12 months",
+  one_off: "one-off",
+};
 
 export interface IncomeEntry {
   id: string;
@@ -94,7 +109,8 @@ export const STATUS_LABEL: Record<Status, string> = {
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "https://monkeypr.pythonanywhere.com";
 
-export const annualise = (e: IncomeEntry) => (e.frequency === "monthly" ? e.amount * 12 : e.amount);
+const MULT: Record<Frequency, number> = { one_off: 1, weekly: 52, monthly: 12, irregular: 1 };
+export const annualise = (e: IncomeEntry) => e.amount * MULT[e.frequency];
 
 export type Severity = "info" | "warning" | "critical";
 
@@ -142,6 +158,7 @@ export interface Assessment {
   rulesWeight: number;
   band: { label: string; tone: "green" | "amber" | "orange" | "red"; summary: string };
   totalAnnual: number;
+  purpose: { title: string; items: string[] } | null; // what this user's goal (rent, loan…) requires
   entries: EntryResult[];
   flags: Flag[];
   tips: string[];
@@ -176,6 +193,6 @@ export const DEMO_PROFILE: Profile = { name: "Lucía Martín", age: 19, status: 
 export const DEMO_ENTRIES: IncomeEntry[] = [
   { id: "d1", type: "salary", amount: 650, frequency: "monthly", method: "bank_transfer", payer: "employer", evidence: "official" },
   { id: "d2", type: "family_gift", amount: 3000, frequency: "one_off", method: "bank_transfer", payer: "family", evidence: "none" },
-  { id: "d3", type: "resale", amount: 120, frequency: "monthly", method: "payment_app", payer: "platform", evidence: "statement_only" },
+  { id: "d3", type: "resale", amount: 1440, frequency: "irregular", method: "payment_app", payer: "platform", evidence: "statement_only" },
   { id: "d4", type: "other", amount: 950, frequency: "one_off", method: "cash", payer: "friend", evidence: "none" },
 ];

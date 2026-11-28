@@ -11,7 +11,10 @@ INCOME_TYPES = ["salary", "internship", "scholarship", "family_gift", "resale", 
 METHODS = ["bank_transfer", "payment_app", "cheque", "cash", "crypto_wallet"]
 PAYERS = ["employer", "platform", "institution", "family", "friend", "unknown"]
 EVIDENCE = ["official", "statement_only", "none"]
-FREQUENCIES = ["one_off", "monthly"]
+FREQUENCIES = ["one_off", "weekly", "monthly", "irregular"]
+# "irregular" = the amount entered is the TOTAL received over the last 12 months
+MULT = {"one_off": 1, "weekly": 52, "monthly": 12, "irregular": 1}
+RECURRING = {"weekly", "monthly", "irregular"}
 STATUSES = ["student", "working_student", "employed", "other"]
 
 # Human-readable explanation for each feature (shown to the user as "why").
@@ -32,7 +35,9 @@ FEATURE_TEXT = {
     "payer=unknown": "Money from someone you don't know",
     "evidence=statement_only": "A bank statement shows the money arrived, not why",
     "evidence=none": "No document backs it up",
-    "frequency=monthly": "Recurring payments",
+    "frequency=weekly": "Weekly payments",
+    "frequency=monthly": "Recurring monthly payments",
+    "frequency=irregular": "Irregular payments are harder to explain",
     "log_amount": "The yearly amount is large",
     "near_threshold": "Amount sits just under a €1k / €10k threshold",
     "share_of_income": "This source is a big share of your total income",
@@ -57,7 +62,7 @@ def feature_names():
     names += [f"method={m}" for m in METHODS[1:]]          # bank_transfer = baseline
     names += [f"payer={p}" for p in PAYERS[1:]]            # employer = baseline
     names += [f"evidence={e}" for e in EVIDENCE[1:]]       # official = baseline
-    names += ["frequency=monthly"]
+    names += [f"frequency={f}" for f in FREQUENCIES[1:]]       # one_off = baseline
     names += [f"status={s}" for s in STATUSES[1:]]         # student = baseline
     names += ["log_amount", "near_threshold", "share_of_income", "young",
               "x_student_large_nonwage", "x_young_recurring_stranger",
@@ -90,7 +95,9 @@ def clean(tx):
     except (TypeError, ValueError):
         raise ValueError("'age' must be an integer")
     total = tx.get("total_annual_income")
-    annual = amount * 12 if freq == "monthly" else amount
+    if freq not in MULT:
+        raise ValueError(f"'frequency' must be one of {FREQUENCIES}, got {freq!r}")
+    annual = amount * MULT[freq]
     try:
         total = float(total) if total not in (None, "") else annual
     except (TypeError, ValueError):
@@ -117,7 +124,8 @@ def vectorize(c):
                                 ("status", "status", "student")]:
         if c[field] != base:
             x[f"{prefix}={c[field]}"] = 1.0
-    x["frequency=monthly"] = 1.0 if c["frequency"] == "monthly" else 0.0
+    if c["frequency"] != "one_off":
+        x[f"frequency={c['frequency']}"] = 1.0
     x["log_amount"] = math.log10(c["annual"] + 1)
     a = c["amount"]
     x["near_threshold"] = 1.0 if (900 <= a < 1000 or 9000 <= a < 10000) else 0.0
@@ -125,7 +133,7 @@ def vectorize(c):
     x["young"] = 1.0 if c["age"] <= 21 else 0.0
     wage = c["type"] in ("salary", "internship", "scholarship")
     x["x_student_large_nonwage"] = 1.0 if (c["status"] == "student" and not wage and c["annual"] >= 10000) else 0.0
-    x["x_young_recurring_stranger"] = 1.0 if (c["age"] <= 21 and c["frequency"] == "monthly"
+    x["x_young_recurring_stranger"] = 1.0 if (c["age"] <= 21 and c["frequency"] in RECURRING
                                               and c["payer"] in ("friend", "unknown")) else 0.0
     x["x_cash_large"] = 1.0 if (c["method"] == "cash" and a >= 1000) else 0.0
     x["x_cash_documented"] = 1.0 if (c["method"] == "cash" and c["evidence"] == "official") else 0.0

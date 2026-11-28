@@ -93,7 +93,7 @@ export function buildProofPdf(profile: Profile, a: Assessment, reference: string
     }
     cells.forEach((c, i) => doc.text(c, cols[i] + 1, y));
     doc.text(
-      eur(r.annual) + (r.entry.frequency === "monthly" ? "*" : ""),
+      eur(r.annual) + (r.entry.frequency === "monthly" || r.entry.frequency === "weekly" ? "*" : ""),
       W - M - 2,
       y,
       { align: "right" }
@@ -109,7 +109,7 @@ export function buildProofPdf(profile: Profile, a: Assessment, reference: string
   y += 6;
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7.5);
-  doc.text("* recurring monthly amount x 12", M + 1, y);
+  doc.text("* yearly total estimated from a weekly (x 52) or monthly (x 12) amount", M + 1, y);
   y += 9;
 
   // Readiness

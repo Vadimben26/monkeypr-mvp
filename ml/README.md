@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| Inputs | type of income, amount, frequency, payment method, who paid, proof available, user status, age, total yearly income |
+| Inputs | type of income, amount, frequency (one-off / weekly / monthly / irregular), payment method, who paid, proof available, user status, age, total yearly income |
 | Output | `label`, `probabilities` {Low, Medium, High}, `confidence`, `risk_probability`, `top_risk_factors`, `top_reassuring_factors` |
 | Algorithm | multinomial logistic regression (scikit-learn), standardised one-hot + engineered features |
 | Data | 6,000 synthetic cases (`dataset.csv`) labelled from public AML red flags (FATF money-mule typologies, EBA risk factors) + noise |
-| Test accuracy | 83.1% (macro F1 0.82) vs 52.9% majority baseline; random forest 82.0%. Low is never confused with High |
+| Test accuracy | 83.0% (macro F1 0.81) vs 50.3% majority baseline; random forest 82.5%. Low is never confused with High |
 
 Logistic regression was chosen over the random forest: same accuracy, and every prediction can be explained factor by factor, which matters because AML decisions must be explainable.
 

@@ -6,7 +6,7 @@ assess(profile, entries) returns the full result the website displays:
   3. final score = 70% rules + 30% ML, and a band (Bank-ready ... High risk)
 The website only sends the user's answers (never the name) and shows this result.
 """
-from features import EVIDENCE, FREQUENCIES, INCOME_TYPES, METHODS, PAYERS, STATUSES
+from features import EVIDENCE, FREQUENCIES, INCOME_TYPES, METHODS, MULT, PAYERS, STATUSES
 
 RULES_WEIGHT = 0.7
 PURPOSES = ["open_account", "large_deposit", "rent", "loan", "other"]
@@ -78,7 +78,7 @@ def clean_entry(e, i):
 
 
 def annualise(e):
-    return e["amount"] * 12 if e["frequency"] == "monthly" else e["amount"]
+    return e["amount"] * MULT[e["frequency"]]
 
 
 def score_entry(e):
@@ -118,6 +118,45 @@ def _aggregate(rows):
     return 0.6 * weighted + 0.4 * (max(material) if material else 0)
 
 
+PAYER_TEXT = {"employer": "an employer", "platform": "a platform", "institution": "an official body",
+              "family": "a family member", "friend": "a friend", "unknown": "someone you don't know"}
+
+PURPOSE_ADVICE = {
+    "open_account": ("To open a bank account, expect to show", [
+        "ID card or passport", "Proof of address",
+        "Proof of where the money you will deposit comes from (the documents below)"]),
+    "large_deposit": ("To explain a large deposit, prepare", [
+        "The document behind the deposit itself (sale contract, gift letter, exchange history…)",
+        "A short dated and signed explanation",
+        "Tip: tell your bank before you deposit, not after"]),
+    "rent": ("To rent a flat, landlords usually ask for", [
+        "Your last 3 payslips or proof of regular income",
+        "A guarantor's ID and proof of income",
+        "Your Monkeypr bank-ready statement, to explain income without a payslip"]),
+    "loan": ("For a student loan or credit, lenders look at", [
+        "Regular, documented income (payslips, scholarship letter)",
+        "Your last 3 bank statements",
+        "A guarantor if your income is irregular"]),
+}
+
+
+def consistency_issues(e, profile):
+    """Answers that contradict each other: banks check that your story holds together."""
+    out = []
+    wage = e["type"] in ("salary", "internship")
+    if wage and profile["status"] == "student":
+        out.append(f"You said you're a student without a job, but you declared a {'salary' if e['type'] == 'salary' else 'paid internship'}")
+    if wage and e["payer"] not in ("employer", "institution"):
+        out.append(f"A salary should come from an employer, not from {PAYER_TEXT[e['payer']]}")
+    if e["type"] == "scholarship" and e["payer"] != "institution":
+        out.append(f"A scholarship should come from a school or official body, not from {PAYER_TEXT[e['payer']]}")
+    if e["type"] == "family_gift" and e["payer"] != "family":
+        out.append(f"Declared as a family gift, but paid by {PAYER_TEXT[e['payer']]}")
+    if e["method"] == "crypto_wallet" and e["type"] not in ("crypto", "other", "forward_for_someone"):
+        out.append("Received in a crypto wallet, which doesn't match this kind of income")
+    return out
+
+
 def band_for(score):
     if score < 25:
         return {"label": "Bank-ready", "tone": "green",
@@ -139,6 +178,13 @@ def assess(raw_profile, raw_entries, predict):
         raise InputError("'entries' must be a list of 1-30 sources")
     entries = [clean_entry(e, i) for i, e in enumerate(raw_entries)]
     results = [score_entry(e) for e in entries]
+    issues = []
+    for r in results:
+        found = consistency_issues(r["entry"], profile)
+        if found:
+            r["risk"] = min(100, r["risk"] + 10)
+            r["reasons"] = [x for x in r["reasons"] if x != "Clear, traceable and documented"] + found
+            issues += found
     total = sum(r["annual"] for r in results)
     flags, tips = [], []
 
@@ -167,6 +213,10 @@ def assess(raw_profile, raw_entries, predict):
            for r in results):
         flags.append({"severity": "warning", "title": "Undocumented money from third parties", "points": 10,
                       "detail": "At least €1,000 a year comes from people outside your family or work, with no paperwork."})
+    if issues:
+        flags.append({"severity": "warning", "title": "Your answers don't add up", "points": 10,
+                      "detail": "Banks check that your story is consistent. " + "; ".join(issues[:3]) +
+                                ". Fix the answer if it was a mistake, or be ready to explain it."})
     if profile["status"] == "student" and total > 25000:
         flags.append({"severity": "warning", "title": "Income high for your profile", "points": 10,
                       "detail": "You told us you're a student without a job, but over €25,000 a year comes in. Banks "
@@ -210,4 +260,6 @@ def assess(raw_profile, raw_entries, predict):
         r["level"] = "low" if r["score"] < 25 else "medium" if r["score"] < 50 else "high"
 
     return {"score": score, "rulesScore": rules_score, "mlScore": ml_score, "rulesWeight": RULES_WEIGHT,
-            "band": band_for(score), "totalAnnual": total, "entries": results, "flags": flags, "tips": tips}
+            "band": band_for(score), "totalAnnual": total,
+            "purpose": ({"title": PURPOSE_ADVICE[profile["purpose"]][0], "items": PURPOSE_ADVICE[profile["purpose"]][1]}
+                        if profile["purpose"] in PURPOSE_ADVICE else None), "entries": results, "flags": flags, "tips": tips}

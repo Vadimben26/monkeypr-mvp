@@ -26,7 +26,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
-from features import (EVIDENCE, FREQUENCIES, INCOME_TYPES, METHODS, PAYERS, STATUSES,
+from features import (EVIDENCE, FREQUENCIES, INCOME_TYPES, METHODS, MULT, PAYERS, RECURRING, STATUSES,
                       clean, feature_names, vectorize)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,8 +42,12 @@ AMOUNT = {  # (median EUR, spread) of a single payment, lognormal
     "family_gift": (800, 1.1), "resale": (90, 0.9), "freelance": (400, 0.9),
     "crypto": (1500, 1.3), "betting": (300, 1.3), "forward_for_someone": (1500, 0.8), "other": (700, 1.2),
 }
-MONTHLY_P = {"salary": .95, "internship": .9, "scholarship": .3, "family_gift": .35, "resale": .6,
-             "freelance": .5, "crypto": .15, "betting": .2, "forward_for_someone": .45, "other": .3}
+FREQ_W = {  # one_off, weekly, monthly, irregular
+    "salary": [.03, .15, .80, .02], "internship": [.05, .02, .90, .03], "scholarship": [.50, 0, .40, .10],
+    "family_gift": [.45, .02, .33, .20], "resale": [.15, .02, .13, .70], "freelance": [.20, .05, .30, .45],
+    "crypto": [.35, 0, .10, .55], "betting": [.30, .05, .05, .60], "forward_for_someone": [.40, .15, .30, .15],
+    "other": [.45, .05, .20, .30],
+}
 METHOD_W = {  # likely payment method per source type
     "salary": [.93, .02, .02, .03, 0], "internship": [.95, .02, .01, .02, 0],
     "scholarship": [.97, 0, .03, 0, 0], "family_gift": [.55, .2, .05, .2, 0],
@@ -83,11 +87,15 @@ def sample_row():
         status = "working_student"
     tx = {
         "type": t, "amount": amount,
-        "frequency": "monthly" if rng.random() < MONTHLY_P[t] else "one_off",
+        "frequency": choice(FREQUENCIES, FREQ_W[t]),
         "method": choice(METHODS, METHOD_W[t]), "payer": choice(PAYERS, PAYER_W[t]),
         "evidence": choice(EVIDENCE, EVID_W[t]), "status": status, "age": age,
     }
-    annual = amount * 12 if tx["frequency"] == "monthly" else amount
+    if tx["frequency"] == "weekly":
+        tx["amount"] = round(max(5, amount / 4.3), 2)            # a weekly amount
+    elif tx["frequency"] == "irregular":
+        tx["amount"] = round(amount * rng.uniform(3, 12), 2)     # total over 12 months
+    annual = tx["amount"] * MULT[tx["frequency"]]
     # other income the person has (so 'share of income' varies)
     tx["total_annual_income"] = round(annual + max(0, rng.gauss(6000, 5000)) * (status != "student"), 2)
     return tx
@@ -108,7 +116,9 @@ def ground_truth(c):
     wage = c["type"] in ("salary", "internship", "scholarship")
     if c["status"] == "student" and not wage and c["annual"] >= 10000:
         z += 1.3                                                   # income doesn't fit profile
-    if c["age"] <= 21 and c["frequency"] == "monthly" and c["payer"] in ("friend", "unknown"):
+    if c["frequency"] == "irregular" and not wage:
+        z += 0.3                                                   # irregular flows are harder to explain
+    if c["age"] <= 21 and c["frequency"] in RECURRING and c["payer"] in ("friend", "unknown"):
         z += 1.6                                                   # mule recruitment pattern
     if c["method"] == "cash" and a >= 1000:
         z += 1.0

@@ -10,7 +10,11 @@ export default function Home() {
   return (
     <main className="min-h-screen">
       <nav className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
-        <span className="text-lg font-black tracking-tight">Monkeypr</span>
+        <span className="flex items-center gap-2 text-lg font-black tracking-tight">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" className="h-9 w-auto" />
+          Monkeypr
+        </span>
         <Link href="/prove" className="btn btn-dark text-sm">Start my check</Link>
       </nav>
 

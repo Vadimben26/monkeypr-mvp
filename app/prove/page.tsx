@@ -147,7 +147,11 @@ export default function Prove() {
   return (
     <main className="min-h-screen pb-24">
       <nav className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5">
-        <Link href="/" className="text-lg font-black tracking-tight">Monkeypr</Link>
+        <Link href="/" className="flex items-center gap-2 text-lg font-black tracking-tight">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" className="h-9 w-auto" />
+          Monkeypr
+        </Link>
         <button onClick={loadDemo} className="text-sm font-medium underline underline-offset-4 text-black/60 hover:text-black">
           Load demo profile
         </button>

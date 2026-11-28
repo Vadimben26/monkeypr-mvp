@@ -248,7 +248,7 @@ export default function Prove() {
           <div className="card text-center">
             <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-black/10 border-t-black" />
             <p className="mt-4 font-bold">Analysing your sources…</p>
-            <p className="text-sm text-black/50">Sending your answers (not your name) to our risk engine and ML model.</p>
+            <p className="text-sm text-black/50">Sending your answers (not your name) to our Python backend: AML rules + ML model.</p>
           </div>
         )}
 
@@ -298,11 +298,12 @@ export default function Prove() {
 
             <div className="card mt-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="max-w-md">
-                  <h2 className="font-black">🤖 AI risk check</h2>
+                <div className="max-w-xl">
+                  <h2 className="font-black">⚙️ Risk analysis by our Python backend</h2>
                   <p className="text-sm text-black/55">
-                    Each source is sent (without your name) to our machine-learning model, which predicts how likely a bank is
-                    to question it: <b>Low</b>, <b>Medium</b> or <b>High</b> risk.
+                    Your answers (never your name) are sent to our backend on PythonAnywhere. It runs our AML rules and our
+                    machine-learning model, which predicts how likely a bank is to question each source: <b>Low</b>,{" "}
+                    <b>Medium</b> or <b>High</b> risk.
                   </p>
                 </div>
               </div>
@@ -370,7 +371,7 @@ export default function Prove() {
                           const m = r.ml;
                           return (
                             <span className={`rounded-full px-2.5 py-1 text-xs font-bold text-white ${mlTone[m.label]}`}>
-                              AI: {ML_LABEL_TEXT[m.label]} · {Math.round(m.confidence * 100)}%
+                              ML: {ML_LABEL_TEXT[m.label]} · {Math.round(m.confidence * 100)}%
                             </span>
                           );
                         })()}
@@ -381,7 +382,7 @@ export default function Prove() {
                       const m = r.ml;
                       return (
                         <div className="mt-3 rounded-xl bg-black/[0.03] p-3">
-                          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-black/40">AI prediction</div>
+                          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-black/40">ML model prediction</div>
                           <ProbBar p={m.probabilities} />
                           {(m.top_risk_factors.length > 0 || m.top_reassuring_factors.length > 0) && (
                             <ul className="mt-2 space-y-0.5 text-sm text-black/70">

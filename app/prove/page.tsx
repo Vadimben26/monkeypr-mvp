@@ -1,22 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  assess,
+  API_BASE,
   Assessment,
+  fetchAssessment,
   DEMO_ENTRIES,
   DEMO_PROFILE,
   EVIDENCE_LABEL,
   IncomeEntry,
   METHOD_LABEL,
-  annualise,
   ML_LABEL_TEXT,
   MlLabel,
-  MlResult,
   PAYER_LABEL,
-  RULES_WEIGHT,
-  toMlInput,
   Profile,
   PURPOSE_LABEL,
   STATUS_LABEL,
@@ -100,9 +97,9 @@ export default function Prove() {
   const [profile, setProfile] = useState<Profile>({ name: "", age: 19, status: "student", purpose: "open_account" });
   const [entries, setEntries] = useState<IncomeEntry[]>([blankEntry()]);
   const [busy, setBusy] = useState(false);
-  const [ml, setMl] = useState<MlResult[] | null>(null);
-  const [mlStatus, setMlStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
-  const [mlEndpoint, setMlEndpoint] = useState<string | null>(null);
+  const [result, setResult] = useState<Assessment | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("demo")) loadDemo();
@@ -115,40 +112,25 @@ export default function Prove() {
   }
 
   const valid = entries.filter((e) => e.amount > 0);
-  const result: Assessment | null = useMemo(
-    () => (step === 3 ? assess(profile, valid, ml || undefined) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [step, profile, entries, ml]
-  );
-
-  async function runModel() {
-    setMl(null);
-    setMlStatus("loading");
+  // All scoring happens on the backend (PythonAnywhere): rules + ML + final score.
+  async function runAssessment() {
+    setResult(null);
+    setStatus("loading");
+    setError("");
     try {
-      const r = await fetch("/api/ml", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transactions: valid.map((e) => toMlInput(e, profile, valid.reduce((t, x) => t + annualise(x), 0))),
-        }),
-      });
-      const data = await r.json();
-      if (data.endpoint) setMlEndpoint(data.endpoint);
-      if (!r.ok || !Array.isArray(data.results)) throw new Error(data.error || "error");
-      setMl(data.results);
-      setMlStatus(data.results.some((x: MlResult) => x.ok) ? "done" : "error");
-    } catch {
-      setMlStatus("error");
+      setResult(await fetchAssessment(profile, valid));
+      setStatus("done");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "unreachable");
+      setStatus("error");
     }
   }
 
   function goToResult() {
     setStep(3);
     window.scrollTo(0, 0);
-    runModel();
+    runAssessment();
   }
-
-  const mlFor = (id: string) => ml?.find((m) => m.id === id);
 
   const update = (id: string, patch: Partial<IncomeEntry>) =>
     setEntries((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -262,7 +244,26 @@ export default function Prove() {
           </section>
         )}
 
-        {step === 3 && result && (
+        {step === 3 && status === "loading" && (
+          <div className="card text-center">
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-black/10 border-t-black" />
+            <p className="mt-4 font-bold">Analysing your sources…</p>
+            <p className="text-sm text-black/50">Sending your answers (not your name) to our risk engine and ML model.</p>
+          </div>
+        )}
+
+        {step === 3 && status === "error" && (
+          <div className="card text-center">
+            <p className="font-bold">Our risk engine is unreachable right now.</p>
+            <p className="mt-1 text-sm text-black/50">{error}</p>
+            <div className="mt-4 flex justify-center gap-3">
+              <button className="btn btn-ghost" onClick={() => setStep(2)}>← Back</button>
+              <button className="btn btn-dark" onClick={runAssessment}>Retry</button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && status === "done" && result && (
           <section>
             <div className="card overflow-hidden p-0">
               <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center">
@@ -304,40 +305,34 @@ export default function Prove() {
                     to question it: <b>Low</b>, <b>Medium</b> or <b>High</b> risk.
                   </p>
                 </div>
-                {mlStatus === "loading" && <span className="text-sm font-semibold text-black/50">Analysing…</span>}
-                {mlStatus === "error" && (
-                  <button className="btn btn-ghost text-sm" onClick={runModel}>Model unavailable — retry</button>
-                )}
               </div>
-              {mlStatus === "done" && result.mlScore !== null && (
+              {(
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   <div className="rounded-xl bg-black/[0.03] p-3">
                     <div className="text-xs font-bold uppercase tracking-wide text-black/40">Rules score</div>
                     <div className="text-2xl font-black">{result.rulesScore}</div>
-                    <div className="text-xs text-black/50">explainable AML rules · {Math.round(RULES_WEIGHT * 100)}%</div>
+                    <div className="text-xs text-black/50">explainable AML rules · {Math.round(result.rulesWeight * 100)}%</div>
                   </div>
                   <div className="rounded-xl bg-black/[0.03] p-3">
                     <div className="text-xs font-bold uppercase tracking-wide text-black/40">ML score</div>
                     <div className="text-2xl font-black">{result.mlScore}</div>
-                    <div className="text-xs text-black/50">model probability · {Math.round((1 - RULES_WEIGHT) * 100)}%</div>
+                    <div className="text-xs text-black/50">model probability · {Math.round((1 - result.rulesWeight) * 100)}%</div>
                   </div>
                   <div className="rounded-xl bg-ink p-3 text-white">
                     <div className="text-xs font-bold uppercase tracking-wide text-white/60">Final score</div>
                     <div className="text-2xl font-black">{result.score}</div>
                     <div className="text-xs text-white/60">
-                      {(ml || []).filter((m) => m.ok && m.label === "High").length} / {(ml || []).filter((m) => m.ok).length} sources High risk
+                      {result.entries.filter((r) => r.ml.label === "High").length} / {result.entries.length} sources High risk
                     </div>
                   </div>
                 </div>
               )}
-              {mlEndpoint && (
-                <p className="mt-3 text-xs text-black/40">
-                  Live model:{" "}
-                  <a className="underline" href={mlEndpoint.replace(/\/api\/predict$/, "")} target="_blank" rel="noreferrer">
-                    {mlEndpoint.replace(/^https?:\/\//, "")}
-                  </a>
-                </p>
-              )}
+              <p className="mt-3 text-xs text-black/40">
+                Computed by our backend:{" "}
+                <a className="underline" href={API_BASE} target="_blank" rel="noreferrer">
+                  {API_BASE.replace(/^https?:\/\//, "")}
+                </a>
+              </p>
             </div>
 
             {result.flags.length > 0 && (
@@ -372,9 +367,7 @@ export default function Prove() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {(() => {
-                          const m = mlFor(r.entry.id);
-                          if (mlStatus === "loading") return <span className="rounded-full bg-black/5 px-2.5 py-1 text-xs font-semibold text-black/50">AI…</span>;
-                          if (!m || !m.ok) return null;
+                          const m = r.ml;
                           return (
                             <span className={`rounded-full px-2.5 py-1 text-xs font-bold text-white ${mlTone[m.label]}`}>
                               AI: {ML_LABEL_TEXT[m.label]} · {Math.round(m.confidence * 100)}%
@@ -385,8 +378,7 @@ export default function Prove() {
                       </div>
                     </div>
                     {(() => {
-                      const m = mlFor(r.entry.id);
-                      if (!m || !m.ok) return null;
+                      const m = r.ml;
                       return (
                         <div className="mt-3 rounded-xl bg-black/[0.03] p-3">
                           <div className="mb-2 text-xs font-bold uppercase tracking-wide text-black/40">AI prediction</div>
@@ -434,7 +426,7 @@ export default function Prove() {
                 just under thresholds, heavy cash use, income inconsistent with your profile). Rules are inspired by the risk
                 factors banks use for AML / KYC checks. On top of that, a machine-learning model (multinomial logistic
                 regression trained on 6,000 synthetic cases built from public AML red flags) predicts for each source the
-                probability of Low / Medium / High risk. The final score is 70% rules + 30% model. The model is a prototype:
+                probability of Low / Medium / High risk. The final score is 70% rules + 30% model. Everything is computed on our Python backend (PythonAnywhere); this website only collects your answers and shows the result. The model is a prototype:
                 its training data is synthetic, not real bank decisions. Educational tool — not legal advice.
               </p>
             </details>

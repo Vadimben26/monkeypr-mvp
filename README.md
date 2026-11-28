@@ -15,11 +15,15 @@ Young people get bank accounts frozen over a Vinted payout or a family transfer 
 
 Try it fast with `/prove?demo=1`.
 
-## Risk engine
-`lib/risk.ts` is rule-based and fully explainable on purpose, because regulators expect AML decisions to be explainable. Each source scores points for type + method + payer + evidence. The overall score is 60% the amount-weighted average plus 40% the riskiest material source, plus points from pattern-level flags.
+## Architecture
+- **Front end** (this Next.js app, Vercel): collects the answers, displays the result, generates the PDF in the browser.
+- **Backend** (`/ml`, Flask on PythonAnywhere: https://monkeypr.pythonanywhere.com): does **all** the scoring via `POST /api/assess`:
+  1. explainable AML rules (`ml/engine.py`): points per source for type + method + payer + evidence, plus pattern alerts
+  2. ML model (`ml/model.json`): Low / Medium / High risk + probabilities + top factors per source
+  3. final score = 70% rules + 30% ML
 
 ## Privacy
-Everything runs client-side. No account and no database, and no data leaves the device.
+No account and no database. The name never leaves the device. Only the anonymous answers (age, status, purpose, and the sources) are sent to the backend, which stores nothing.
 
 ## Stack
 Next.js 15 (App Router) · TypeScript · Tailwind CSS v4 · jsPDF. Deployed on Vercel.

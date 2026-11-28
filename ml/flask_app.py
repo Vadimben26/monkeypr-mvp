@@ -1,6 +1,8 @@
 """Monkeypr ML API — source-of-funds risk classifier (Flask, PythonAnywhere).
 
 Endpoints
+  POST /api/assess       -> full assessment used by the website: {"profile": {...}, "entries": [...]}
+                            rules score + ML predictions + final score, alerts, documents, tips
   GET  /                 -> test page with a form (anyone can try the model in a browser)
   GET  /api/health       -> {"status": "ok", ...}
   GET  /api/predict?...  -> predict one source from query parameters
@@ -14,6 +16,8 @@ import math
 import os
 
 from flask import Flask, jsonify, request
+
+import engine
 
 from features import (EVIDENCE, FEATURE_TEXT, FEATURE_TEXT_LOW, FREQUENCIES, INCOME_TYPES, METHODS, PAYERS, STATUSES,
                       clean, vectorize)
@@ -76,6 +80,19 @@ def predict_one(tx):
     }
 
 
+@app.route("/api/assess", methods=["POST", "OPTIONS"])
+def assess():
+    if request.method == "OPTIONS":
+        return ("", 204)
+    body = request.get_json(force=True, silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Send a JSON body with 'profile' and 'entries'"), 400
+    try:
+        return jsonify(engine.assess(body.get("profile", {}), body.get("entries"), predict_one))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
 @app.route("/api/health")
 def health():
     return jsonify(status="ok", model=MODEL["name"], version=MODEL["version"],
@@ -131,7 +148,7 @@ Classes: <b>Low / Medium / High</b> risk that a bank questions this source of mo
 {_options('payer', PAYERS, 'unknown')}{_options('evidence', EVIDENCE, 'none')}
 {_options('status', STATUSES, 'student')}<label>age<input name="age" type="number" value="19"></label>
 <button>Predict</button></form><pre id="out">Result appears here</pre>
-<p>Endpoints: <code>GET /api/health</code> · <code>GET /api/predict?type=…&amp;amount=…</code> ·
+<p>Endpoints: <code>POST /api/assess</code> (used by the website: rules + ML + final score) · <code>GET /api/health</code> · <code>GET /api/predict?type=…&amp;amount=…</code> ·
 <code>POST /api/predict</code> with <code>{{"transactions":[…]}}</code></p>
 <script>document.getElementById('f').onsubmit=async e=>{{e.preventDefault();
 const q=new URLSearchParams(new FormData(e.target));const r=await fetch('/api/predict?'+q);

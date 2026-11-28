@@ -131,6 +131,8 @@ export interface EntryResult {
   reasons: string[];
   documents: string[];
   ml: MlPrediction;
+  score: number; // combined 0–100 for this source (70% rules + 30% ML), computed by the backend
+  level: "low" | "medium" | "high";
 }
 
 export interface Assessment {

@@ -12,7 +12,6 @@ import {
   IncomeEntry,
   METHOD_LABEL,
   ML_LABEL_TEXT,
-  MlLabel,
   PAYER_LABEL,
   Profile,
   PURPOSE_LABEL,
@@ -65,32 +64,16 @@ const toneClass = {
   red: "bg-red-600",
 };
 
-const mlTone: Record<MlLabel, string> = {
-  Low: "bg-emerald-600",
-  Medium: "bg-amber-500",
-  High: "bg-red-600",
+const LEVEL = {
+  high: { label: "High risk", badge: "bg-red-600 text-white", border: "border-red-200" },
+  medium: { label: "Medium risk", badge: "bg-amber-400 text-black", border: "border-amber-200" },
+  low: { label: "Low risk", badge: "bg-emerald-600 text-white", border: "border-black/10" },
+} as const;
+
+const firstName = (n: string) => {
+  const f = n.trim().split(" ")[0] || "";
+  return f.charAt(0).toUpperCase() + f.slice(1);
 };
-
-function ProbBar({ p }: { p: Record<MlLabel, number> }) {
-  return (
-    <div>
-      <div className="flex h-2 overflow-hidden rounded-full bg-black/5">
-        {(["Low", "Medium", "High"] as MlLabel[]).map((k) => (
-          <div key={k} className={mlTone[k]} style={{ width: `${(p[k] || 0) * 100}%` }} />
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[11px] font-medium text-black/50">
-        {(["Low", "Medium", "High"] as MlLabel[]).map((k) => (
-          <span key={k}>{k} {Math.round((p[k] || 0) * 100)}%</span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function riskTone(r: number) {
-  return r < 25 ? "text-emerald-700 bg-emerald-50" : r < 50 ? "text-amber-700 bg-amber-50" : r < 75 ? "text-orange-700 bg-orange-50" : "text-red-700 bg-red-50";
-}
 
 export default function Prove() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -269,6 +252,7 @@ export default function Prove() {
 
         {step === 3 && status === "done" && result && (
           <section>
+            {/* 1. The verdict */}
             <div className="card overflow-hidden p-0">
               <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center">
                 <div className="relative h-32 w-32 shrink-0">
@@ -287,153 +271,102 @@ export default function Prove() {
                   <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold text-white ${toneClass[result.band.tone]}`}>
                     {result.band.label}
                   </span>
-                  <h1 className="mt-2 text-2xl font-black tracking-tight">{profile.name.split(" ")[0]}, here&apos;s how a bank sees your money</h1>
+                  <h1 className="mt-2 text-2xl font-black tracking-tight">{firstName(profile.name)}, here&apos;s how a bank sees your money</h1>
                   <p className="mt-1 text-black/60">{result.band.summary}</p>
-                  <p className="mt-2 text-sm text-black/50">Total declared: <b className="text-black">{eur(result.totalAnnual)}</b> per year · {result.entries.length} source{result.entries.length > 1 ? "s" : ""}</p>
+                  <p className="mt-3 text-sm text-black/50">
+                    {result.entries.filter((r) => r.level !== "low").length === 0
+                      ? "All your sources look clear."
+                      : `${result.entries.filter((r) => r.level !== "low").length} of your ${result.entries.length} sources need attention.`}{" "}
+                    Total declared: <b className="text-black">{eur(result.totalAnnual)}</b> per year.
+                  </p>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-3 border-t border-black/10 bg-black/[0.02] p-4">
+              <div className="flex flex-wrap items-center gap-3 border-t border-black/10 bg-black/[0.02] p-4">
                 <button className="btn btn-dark" onClick={download} disabled={busy}>
                   {busy ? "Generating…" : "↓ Download bank-ready statement (PDF)"}
                 </button>
                 <button className="btn btn-ghost" onClick={() => setStep(2)}>Edit my sources</button>
               </div>
-            </div>
-
-            <div className="card mt-6">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="max-w-xl">
-                  <h2 className="font-black">⚙️ Risk analysis by our Python backend</h2>
-                  <p className="text-sm text-black/55">
-                    Your answers (never your name) are sent to our backend on PythonAnywhere. It runs our AML rules and our
-                    machine-learning model, which predicts how likely a bank is to question each source: <b>Low</b>,{" "}
-                    <b>Medium</b> or <b>High</b> risk.
-                  </p>
-                </div>
-              </div>
-              {(
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl bg-black/[0.03] p-3">
-                    <div className="text-xs font-bold uppercase tracking-wide text-black/40">Rules score</div>
-                    <div className="text-2xl font-black">{result.rulesScore}</div>
-                    <div className="text-xs text-black/50">explainable AML rules · {Math.round(result.rulesWeight * 100)}%</div>
-                  </div>
-                  <div className="rounded-xl bg-black/[0.03] p-3">
-                    <div className="text-xs font-bold uppercase tracking-wide text-black/40">ML score</div>
-                    <div className="text-2xl font-black">{result.mlScore}</div>
-                    <div className="text-xs text-black/50">model probability · {Math.round((1 - result.rulesWeight) * 100)}%</div>
-                  </div>
-                  <div className="rounded-xl bg-ink p-3 text-white">
-                    <div className="text-xs font-bold uppercase tracking-wide text-white/60">Final score</div>
-                    <div className="text-2xl font-black">{result.score}</div>
-                    <div className="text-xs text-white/60">
-                      {result.entries.filter((r) => r.ml.label === "High").length} / {result.entries.length} sources High risk
-                    </div>
-                  </div>
-                </div>
-              )}
-              <p className="mt-3 text-xs text-black/40">
-                Computed by our backend:{" "}
-                <a className="underline" href={API_BASE} target="_blank" rel="noreferrer">
-                  {API_BASE.replace(/^https?:\/\//, "")}
-                </a>
+              <p className="border-t border-black/10 px-6 py-3 text-xs text-black/50">
+                Computed by our Python backend (
+                <a className="underline" href={API_BASE} target="_blank" rel="noreferrer">{API_BASE.replace(/^https?:\/\//, "")}</a>
+                ): AML rules <b className="text-black">{result.rulesScore}</b> × {Math.round(result.rulesWeight * 100)}% + ML model{" "}
+                <b className="text-black">{result.mlScore}</b> × {Math.round((1 - result.rulesWeight) * 100)}% = <b className="text-black">{result.score}</b>
               </p>
             </div>
 
-            {result.flags.length > 0 && (
-              <div className="mt-8">
-                <h2 className="text-lg font-black">Alerts</h2>
-                <div className="mt-3 space-y-3">
-                  {result.flags.map((f) => (
-                    <div key={f.title}
-                      className={`rounded-2xl border p-4 ${f.severity === "critical" ? "border-red-300 bg-red-50" : f.severity === "warning" ? "border-orange-200 bg-orange-50" : "border-sky-200 bg-sky-50"}`}>
-                      <div className="flex items-center justify-between gap-3">
-                        <b>{f.severity === "critical" ? "⛔ " : f.severity === "warning" ? "⚠️ " : "ℹ️ "}{f.title}</b>
-                        {f.points > 0 && <span className="text-xs font-semibold text-black/50">+{f.points} pts</span>}
-                      </div>
-                      <p className="mt-1 text-sm text-black/70">{f.detail}</p>
-                    </div>
-                  ))}
-                </div>
+            {/* 2. Warnings about patterns (only when there are some) */}
+            {result.flags.map((f) => (
+              <div key={f.title}
+                className={`mt-4 rounded-2xl border p-4 ${f.severity === "critical" ? "border-red-300 bg-red-50" : f.severity === "warning" ? "border-orange-200 bg-orange-50" : "border-sky-200 bg-sky-50"}`}>
+                <b>{f.severity === "critical" ? "⛔ " : f.severity === "warning" ? "⚠️ " : "ℹ️ "}{f.title}</b>
+                <p className="mt-1 text-sm text-black/70">{f.detail}</p>
               </div>
-            )}
+            ))}
 
-            <div className="mt-8">
-              <h2 className="text-lg font-black">Source by source</h2>
-              <div className="mt-3 space-y-3">
-                {result.entries.map((r) => (
-                  <div key={r.entry.id} className="card">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <b>{TYPE_LABEL[r.entry.type]}</b>
-                        <div className="text-sm text-black/50">
-                          {eur(r.entry.amount)} {r.entry.frequency === "monthly" ? "/ month" : "one-off"} · {METHOD_LABEL[r.entry.method].split(" (")[0]} · {PAYER_LABEL[r.entry.payer].split(" (")[0]}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {(() => {
-                          const m = r.ml;
-                          return (
-                            <span className={`rounded-full px-2.5 py-1 text-xs font-bold text-white ${mlTone[m.label]}`}>
-                              ML: {ML_LABEL_TEXT[m.label]} · {Math.round(m.confidence * 100)}%
-                            </span>
-                          );
-                        })()}
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${riskTone(r.risk)}`}>Rules risk {r.risk}</span>
+            {/* 3. What to do, riskiest source first */}
+            <h2 className="mt-8 text-lg font-black">What to do, source by source</h2>
+            <p className="text-sm text-black/50">Riskiest first. Gather the documents and your file is solid.</p>
+            <div className="mt-3 space-y-3">
+              {[...result.entries].sort((x, y) => y.score - x.score).map((r) => (
+                <div key={r.entry.id} className={`card border ${LEVEL[r.level].border}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <b>{TYPE_LABEL[r.entry.type]}</b>
+                      <div className="text-sm text-black/50">
+                        {eur(r.entry.amount)} {r.entry.frequency === "monthly" ? "/ month" : "one-off"} · {METHOD_LABEL[r.entry.method].split(" (")[0]} · {PAYER_LABEL[r.entry.payer].split(" (")[0]}
                       </div>
                     </div>
-                    {(() => {
-                      const m = r.ml;
-                      return (
-                        <div className="mt-3 rounded-xl bg-black/[0.03] p-3">
-                          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-black/40">ML model prediction</div>
-                          <ProbBar p={m.probabilities} />
-                          {(m.top_risk_factors.length > 0 || m.top_reassuring_factors.length > 0) && (
-                            <ul className="mt-2 space-y-0.5 text-sm text-black/70">
-                              {m.top_risk_factors.map((f) => <li key={f.feature}>▲ {f.text}</li>)}
-                              {m.top_reassuring_factors.map((f) => <li key={f.feature} className="text-emerald-700">▼ {f.text}</li>)}
-                            </ul>
-                          )}
-                        </div>
-                      );
-                    })()}
-                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <div className="text-xs font-bold uppercase tracking-wide text-black/40">Why</div>
-                        <ul className="mt-1 space-y-1 text-sm text-black/70">
-                          {r.reasons.map((x) => <li key={x}>• {x}</li>)}
-                        </ul>
-                      </div>
-                      <div>
-                        <div className="text-xs font-bold uppercase tracking-wide text-black/40">Documents to gather</div>
-                        <ul className="mt-1 space-y-1 text-sm text-black/70">
-                          {r.documents.map((x) => <li key={x}>☐ {x}</li>)}
-                        </ul>
-                      </div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${LEVEL[r.level].badge}`}>{LEVEL[r.level].label}</span>
+                  </div>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wide text-black/40">Why</div>
+                      <ul className="mt-1 space-y-1 text-sm text-black/70">
+                        {r.reasons.map((x) => <li key={x}>• {x}</li>)}
+                      </ul>
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold uppercase tracking-wide text-black/40">Documents to gather</div>
+                      <ul className="mt-1 space-y-1 text-sm text-black/70">
+                        {r.documents.map((x) => <li key={x}>☐ {x}</li>)}
+                      </ul>
                     </div>
                   </div>
-                ))}
-              </div>
+                  <p className="mt-3 text-xs text-black/40">
+                    ML model: {ML_LABEL_TEXT[r.ml.label]} ({Math.round(r.ml.confidence * 100)}% confidence) · AML rules: {r.risk}/100
+                  </p>
+                </div>
+              ))}
             </div>
 
+            {/* 4. Learn */}
             <div className="mt-8 rounded-2xl bg-ink p-6 text-white">
-              <h2 className="text-lg font-black">Learn: what nobody told you about money</h2>
+              <h2 className="text-lg font-black">Good to know</h2>
               <ul className="mt-3 space-y-2 text-sm text-white/80">
-                {result.tips.map((t) => <li key={t}>→ {t}</li>)}
+                {result.tips.slice(0, 3).map((t) => <li key={t}>→ {t}</li>)}
               </ul>
             </div>
 
+            {/* 5. Method, on demand */}
             <details className="mt-6 text-sm text-black/60">
               <summary className="cursor-pointer font-semibold text-black">How is the score calculated?</summary>
-              <p className="mt-2">
-                Each source gets points for its type, payment method, who paid you and the proof you have (0–100). Sources are
-                weighted by how much money they represent, then pattern-level alerts are added (money-mule behaviour, amounts
-                just under thresholds, heavy cash use, income inconsistent with your profile). Rules are inspired by the risk
-                factors banks use for AML / KYC checks. On top of that, a machine-learning model (multinomial logistic
-                regression trained on 6,000 synthetic cases built from public AML red flags) predicts for each source the
-                probability of Low / Medium / High risk. The final score is 70% rules + 30% model. Everything is computed on our Python backend (PythonAnywhere); this website only collects your answers and shows the result. The model is a prototype:
-                its training data is synthetic, not real bank decisions. Educational tool — not legal advice.
-              </p>
+              <div className="mt-2 space-y-2">
+                <p>
+                  <b className="text-black">AML rules (70%).</b> Banks must check where money comes from (anti-money-laundering rules).
+                  We copy the questions they ask. Each source gets points for: what it is (a salary is safe, crypto or betting is
+                  checked closely, money to pass on is a red flag), how it arrived (bank transfer is traceable, cash is not), who
+                  paid (an employer is clear, a stranger is a warning sign) and what proof you have. Then we add points for
+                  suspicious patterns: money-mule behaviour, amounts just under €1,000 or €10,000, too much cash, income that
+                  doesn&apos;t fit your profile.
+                </p>
+                <p>
+                  <b className="text-black">ML model (30%).</b> A model trained on 6,000 synthetic cases built from public AML red
+                  flags predicts for each source the probability that a bank questions it (Low / Medium / High). Its training data
+                  is synthetic, not real bank decisions.
+                </p>
+                <p>Everything runs on our Python backend; this site only shows the result. Educational tool, not legal advice.</p>
+              </div>
             </details>
           </section>
         )}

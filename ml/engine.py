@@ -179,14 +179,6 @@ def assess(raw_profile, raw_entries, predict):
         flags.append({"severity": "info", "title": "Large one-off amount", "points": 5,
                       "detail": "Single amounts of €10,000 or more usually trigger enhanced checks. A clear document "
                                 "for it matters more than anything else in your file."})
-    high = [r for r in results if r["ml"]["label"] == "High"]
-    if high:
-        flags.append({"severity": "warning", "points": 0,
-                      "title": f"ML model: {len(high)} source{'s' if len(high) > 1 else ''} classified High risk",
-                      "detail": "Our machine-learning model, trained on 6,000 synthetic cases built from public AML "
-                                "red flags, puts these sources in the High-risk class. They're the ones a bank's "
-                                "monitoring system is most likely to question. Fix them first."})
-
     # ---- educational tips
     types = {e["type"] for e in entries}
     if "resale" in types:
@@ -211,6 +203,11 @@ def assess(raw_profile, raw_entries, predict):
                                  + sum(f["points"] for f in flags)))
     ml_score = round(100 * _aggregate([(r["annual"], r["ml"]["risk_probability"]) for r in results]))
     score = round(RULES_WEIGHT * rules_score + (1 - RULES_WEIGHT) * ml_score)
+
+    # ---- one combined risk per source (same 70/30 blend), so the user sees a single verdict
+    for r in results:
+        r["score"] = round(RULES_WEIGHT * r["risk"] + (1 - RULES_WEIGHT) * 100 * r["ml"]["risk_probability"])
+        r["level"] = "low" if r["score"] < 25 else "medium" if r["score"] < 50 else "high"
 
     return {"score": score, "rulesScore": rules_score, "mlScore": ml_score, "rulesWeight": RULES_WEIGHT,
             "band": band_for(score), "totalAnnual": total, "entries": results, "flags": flags, "tips": tips}

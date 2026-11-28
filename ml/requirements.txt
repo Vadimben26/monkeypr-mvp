@@ -1,0 +1,7 @@
+# Serving (PythonAnywhere): only Flask is needed, the model is plain JSON.
+flask>=2.0
+# Training only (train_model.py):
+numpy
+pandas
+scikit-learn
+matplotlib

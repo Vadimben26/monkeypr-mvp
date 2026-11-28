@@ -1,0 +1,68 @@
+{
+  "n_rows": 6000,
+  "n_features": 32,
+  "class_balance": {
+    "Low": 3172,
+    "Medium": 1795,
+    "High": 1033
+  },
+  "baseline_majority_accuracy": 0.529,
+  "logistic_regression": {
+    "accuracy": 0.831,
+    "macro_f1": 0.82
+  },
+  "random_forest": {
+    "accuracy": 0.82,
+    "macro_f1": 0.799
+  },
+  "lr_report": {
+    "Low": {
+      "precision": 0.8707317073170732,
+      "recall": 0.9003783102143758,
+      "f1-score": 0.8853068815871048,
+      "support": 793.0
+    },
+    "Medium": {
+      "precision": 0.7272727272727273,
+      "recall": 0.6948775055679287,
+      "f1-score": 0.7107061503416856,
+      "support": 449.0
+    },
+    "High": {
+      "precision": 0.8764940239043825,
+      "recall": 0.8527131782945736,
+      "f1-score": 0.8644400785854617,
+      "support": 258.0
+    },
+    "accuracy": 0.8306666666666667,
+    "macro avg": {
+      "precision": 0.8248328194980611,
+      "recall": 0.8159896646922927,
+      "f1-score": 0.8201510368380841,
+      "support": 1500.0
+    },
+    "weighted avg": {
+      "precision": 0.8287807710768161,
+      "recall": 0.8306666666666667,
+      "f1-score": 0.8294539725846933,
+      "support": 1500.0
+    }
+  },
+  "lr_confusion_matrix": [
+    [
+      714,
+      79,
+      0
+    ],
+    [
+      106,
+      312,
+      31
+    ],
+    [
+      0,
+      38,
+      220
+    ]
+  ]
+}

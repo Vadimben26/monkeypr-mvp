@@ -10,13 +10,13 @@ import {
   EVIDENCE_LABEL,
   IncomeEntry,
   METHOD_LABEL,
+  annualise,
+  ML_LABEL_TEXT,
+  MlLabel,
   MlResult,
-  mlLabel,
-  mlRisky,
   PAYER_LABEL,
-  SENDER_LABEL,
+  RULES_WEIGHT,
   toMlInput,
-  toSenderType,
   Profile,
   PURPOSE_LABEL,
   STATUS_LABEL,
@@ -68,6 +68,29 @@ const toneClass = {
   red: "bg-red-600",
 };
 
+const mlTone: Record<MlLabel, string> = {
+  Low: "bg-emerald-600",
+  Medium: "bg-amber-500",
+  High: "bg-red-600",
+};
+
+function ProbBar({ p }: { p: Record<MlLabel, number> }) {
+  return (
+    <div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-black/5">
+        {(["Low", "Medium", "High"] as MlLabel[]).map((k) => (
+          <div key={k} className={mlTone[k]} style={{ width: `${(p[k] || 0) * 100}%` }} />
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[11px] font-medium text-black/50">
+        {(["Low", "Medium", "High"] as MlLabel[]).map((k) => (
+          <span key={k}>{k} {Math.round((p[k] || 0) * 100)}%</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function riskTone(r: number) {
   return r < 25 ? "text-emerald-700 bg-emerald-50" : r < 50 ? "text-amber-700 bg-amber-50" : r < 75 ? "text-orange-700 bg-orange-50" : "text-red-700 bg-red-50";
 }
@@ -79,6 +102,7 @@ export default function Prove() {
   const [busy, setBusy] = useState(false);
   const [ml, setMl] = useState<MlResult[] | null>(null);
   const [mlStatus, setMlStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [mlEndpoint, setMlEndpoint] = useState<string | null>(null);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("demo")) loadDemo();
@@ -104,9 +128,12 @@ export default function Prove() {
       const r = await fetch("/api/ml", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactions: valid.map(toMlInput) }),
+        body: JSON.stringify({
+          transactions: valid.map((e) => toMlInput(e, profile, valid.reduce((t, x) => t + annualise(x), 0))),
+        }),
       });
       const data = await r.json();
+      if (data.endpoint) setMlEndpoint(data.endpoint);
       if (!r.ok || !Array.isArray(data.results)) throw new Error(data.error || "error");
       setMl(data.results);
       setMlStatus(data.results.some((x: MlResult) => x.ok) ? "done" : "error");
@@ -158,7 +185,7 @@ export default function Prove() {
         {step === 1 && (
           <section>
             <h1 className="text-3xl font-black tracking-tight">First, a bit about you</h1>
-            <p className="mt-2 text-black/60">Banks compare the money you receive with who you are. Nothing leaves your device.</p>
+            <p className="mt-2 text-black/60">Banks compare the money you receive with who you are. Your name never leaves your device.</p>
             <div className="card mt-6 grid gap-4 sm:grid-cols-2">
               <label className="block sm:col-span-2">
                 <span className="label">Full name (appears on your statement)</span>
@@ -269,23 +296,48 @@ export default function Prove() {
             </div>
 
             <div className="card mt-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-black">🤖 AI transaction check</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="max-w-md">
+                  <h2 className="font-black">🤖 AI risk check</h2>
                   <p className="text-sm text-black/55">
-                    Each source is sent to our machine-learning model (amount, sender type, recurrence) as a second opinion on the rules.
+                    Each source is sent (without your name) to our machine-learning model, which predicts how likely a bank is
+                    to question it: <b>Low</b>, <b>Medium</b> or <b>High</b> risk.
                   </p>
                 </div>
                 {mlStatus === "loading" && <span className="text-sm font-semibold text-black/50">Analysing…</span>}
-                {mlStatus === "done" && ml && (
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${ml.some((m) => m.ok && mlRisky(m.prediction)) ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
-                    {ml.filter((m) => m.ok && mlRisky(m.prediction)).length} / {ml.filter((m) => m.ok).length} flagged
-                  </span>
-                )}
                 {mlStatus === "error" && (
                   <button className="btn btn-ghost text-sm" onClick={runModel}>Model unavailable — retry</button>
                 )}
               </div>
+              {mlStatus === "done" && result.mlScore !== null && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl bg-black/[0.03] p-3">
+                    <div className="text-xs font-bold uppercase tracking-wide text-black/40">Rules score</div>
+                    <div className="text-2xl font-black">{result.rulesScore}</div>
+                    <div className="text-xs text-black/50">explainable AML rules · {Math.round(RULES_WEIGHT * 100)}%</div>
+                  </div>
+                  <div className="rounded-xl bg-black/[0.03] p-3">
+                    <div className="text-xs font-bold uppercase tracking-wide text-black/40">ML score</div>
+                    <div className="text-2xl font-black">{result.mlScore}</div>
+                    <div className="text-xs text-black/50">model probability · {Math.round((1 - RULES_WEIGHT) * 100)}%</div>
+                  </div>
+                  <div className="rounded-xl bg-ink p-3 text-white">
+                    <div className="text-xs font-bold uppercase tracking-wide text-white/60">Final score</div>
+                    <div className="text-2xl font-black">{result.score}</div>
+                    <div className="text-xs text-white/60">
+                      {(ml || []).filter((m) => m.ok && m.label === "High").length} / {(ml || []).filter((m) => m.ok).length} sources High risk
+                    </div>
+                  </div>
+                </div>
+              )}
+              {mlEndpoint && (
+                <p className="mt-3 text-xs text-black/40">
+                  Live model:{" "}
+                  <a className="underline" href={mlEndpoint.replace(/\/api\/predict$/, "")} target="_blank" rel="noreferrer">
+                    {mlEndpoint.replace(/^https?:\/\//, "")}
+                  </a>
+                </p>
+              )}
             </div>
 
             {result.flags.length > 0 && (
@@ -297,7 +349,7 @@ export default function Prove() {
                       className={`rounded-2xl border p-4 ${f.severity === "critical" ? "border-red-300 bg-red-50" : f.severity === "warning" ? "border-orange-200 bg-orange-50" : "border-sky-200 bg-sky-50"}`}>
                       <div className="flex items-center justify-between gap-3">
                         <b>{f.severity === "critical" ? "⛔ " : f.severity === "warning" ? "⚠️ " : "ℹ️ "}{f.title}</b>
-                        <span className="text-xs font-semibold text-black/50">+{f.points} pts</span>
+                        {f.points > 0 && <span className="text-xs font-semibold text-black/50">+{f.points} pts</span>}
                       </div>
                       <p className="mt-1 text-sm text-black/70">{f.detail}</p>
                     </div>
@@ -317,7 +369,6 @@ export default function Prove() {
                         <div className="text-sm text-black/50">
                           {eur(r.entry.amount)} {r.entry.frequency === "monthly" ? "/ month" : "one-off"} · {METHOD_LABEL[r.entry.method].split(" (")[0]} · {PAYER_LABEL[r.entry.payer].split(" (")[0]}
                         </div>
-                        <div className="mt-0.5 text-xs text-black/40">Model input: sender = {SENDER_LABEL[toSenderType(r.entry)]}, recurrence = {r.entry.frequency === "monthly" ? 1 : 0}</div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {(() => {
@@ -325,14 +376,30 @@ export default function Prove() {
                           if (mlStatus === "loading") return <span className="rounded-full bg-black/5 px-2.5 py-1 text-xs font-semibold text-black/50">AI…</span>;
                           if (!m || !m.ok) return null;
                           return (
-                            <span className={`rounded-full px-2.5 py-1 text-xs font-bold text-white ${mlRisky(m.prediction) ? "bg-red-600" : "bg-ink"}`}>
-                              AI: {mlLabel(m.prediction)} · {Math.round(m.probability * 100)}% confidence
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-bold text-white ${mlTone[m.label]}`}>
+                              AI: {ML_LABEL_TEXT[m.label]} · {Math.round(m.confidence * 100)}%
                             </span>
                           );
                         })()}
                         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${riskTone(r.risk)}`}>Rules risk {r.risk}</span>
                       </div>
                     </div>
+                    {(() => {
+                      const m = mlFor(r.entry.id);
+                      if (!m || !m.ok) return null;
+                      return (
+                        <div className="mt-3 rounded-xl bg-black/[0.03] p-3">
+                          <div className="mb-2 text-xs font-bold uppercase tracking-wide text-black/40">AI prediction</div>
+                          <ProbBar p={m.probabilities} />
+                          {(m.top_risk_factors.length > 0 || m.top_reassuring_factors.length > 0) && (
+                            <ul className="mt-2 space-y-0.5 text-sm text-black/70">
+                              {m.top_risk_factors.map((f) => <li key={f.feature}>▲ {f.text}</li>)}
+                              {m.top_reassuring_factors.map((f) => <li key={f.feature} className="text-emerald-700">▼ {f.text}</li>)}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div className="mt-3 grid gap-4 sm:grid-cols-2">
                       <div>
                         <div className="text-xs font-bold uppercase tracking-wide text-black/40">Why</div>
@@ -365,9 +432,10 @@ export default function Prove() {
                 Each source gets points for its type, payment method, who paid you and the proof you have (0–100). Sources are
                 weighted by how much money they represent, then pattern-level alerts are added (money-mule behaviour, amounts
                 just under thresholds, heavy cash use, income inconsistent with your profile). Rules are inspired by the risk
-                factors banks use for AML / KYC checks. On top of that, a machine-learning classifier trained on transaction
-                data scores each source from its amount, sender type and recurrence; each transaction it flags adds 10 points
-                (max 20). Educational tool — not legal advice.
+                factors banks use for AML / KYC checks. On top of that, a machine-learning model (multinomial logistic
+                regression trained on 6,000 synthetic cases built from public AML red flags) predicts for each source the
+                probability of Low / Medium / High risk. The final score is 70% rules + 30% model. The model is a prototype:
+                its training data is synthetic, not real bank decisions. Educational tool — not legal advice.
               </p>
             </details>
           </section>

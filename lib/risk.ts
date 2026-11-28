@@ -142,7 +142,9 @@ export interface EntryResult {
 }
 
 export interface Assessment {
-  score: number; // 0–100
+  score: number; // 0–100, final (rules + ML when available)
+  rulesScore: number;
+  mlScore: number | null;
   band: { label: string; tone: "green" | "amber" | "orange" | "red"; summary: string };
   totalAnnual: number;
   entries: EntryResult[];
@@ -208,45 +210,63 @@ function scoreEntry(e: IncomeEntry): EntryResult {
 }
 
 // ---- ML model integration -------------------------------------------------
-// The model (PythonAnywhere /api/predict) expects:
-//   transaction_amount (float), sender_type (company | crypto_exchange | individual | marketplace),
-//   recurrence (int: 1 = recurring, 0 = one-off)
-// and returns { prediction: class id, probability }.
-// Class meanings come from the training data — fill in ML_CLASS below.
-// `risky: true` classes add points to the score.
-export const ML_CLASS: Record<number, { label: string; risky: boolean }> = {
-  // e.g. 2: { label: "High risk", risky: true },
+// Our own classifier (Flask on PythonAnywhere, see /ml). For each source it
+// receives the same fields the user typed (no name) and returns a label
+// Low / Medium / High, the probability of each class and the top factors.
+export type MlLabel = "Low" | "Medium" | "High";
+
+export interface MlFactor { feature: string; impact: number; text: string }
+
+export type MlResult =
+  | {
+      id: string;
+      ok: true;
+      label: MlLabel;
+      confidence: number;
+      probabilities: Record<MlLabel, number>;
+      risk_probability: number; // P(High) + 0.5 × P(Medium), 0–1
+      top_risk_factors: MlFactor[];
+      top_reassuring_factors: MlFactor[];
+    }
+  | { id: string; ok: false; error: string };
+
+export const ML_LABEL_TEXT: Record<MlLabel, string> = {
+  Low: "Low risk",
+  Medium: "Medium risk",
+  High: "High risk",
 };
-export const mlLabel = (c: number) => ML_CLASS[c]?.label ?? `Class ${c}`;
-export const mlRisky = (c: number) => ML_CLASS[c]?.risky ?? false;
-export type SenderType = "company" | "crypto_exchange" | "individual" | "marketplace";
 
-export function toSenderType(e: IncomeEntry): SenderType {
-  if (e.type === "crypto" || e.method === "crypto_wallet") return "crypto_exchange";
-  if (e.payer === "employer" || e.payer === "institution") return "company";
-  if (e.payer === "platform") return "marketplace";
-  return "individual";
-}
-
-export const SENDER_LABEL: Record<SenderType, string> = {
-  company: "Company",
-  crypto_exchange: "Crypto exchange",
-  individual: "Individual",
-  marketplace: "Marketplace",
-};
-
-export function toMlInput(e: IncomeEntry) {
+export function toMlInput(e: IncomeEntry, profile: Profile, totalAnnual: number) {
   return {
     id: e.id,
-    transaction_amount: e.amount,
-    sender_type: toSenderType(e),
-    recurrence: e.frequency === "monthly" ? 1 : 0,
+    type: e.type,
+    amount: e.amount,
+    frequency: e.frequency,
+    method: e.method,
+    payer: e.payer,
+    evidence: e.evidence,
+    status: profile.status,
+    age: profile.age,
+    total_annual_income: totalAnnual,
   };
 }
 
-export type MlResult =
-  | { id: string; ok: true; prediction: number; probability: number }
-  | { id: string; ok: false; error: string };
+// Overall ML score 0–100, same aggregation as the rules (weighted avg + worst material source).
+export function mlScore(entries: IncomeEntry[], ml?: MlResult[]): number | null {
+  const ok = (ml || []).filter((m): m is Extract<MlResult, { ok: true }> => m.ok);
+  if (!ok.length) return null;
+  const rows = entries
+    .map((e) => ({ annual: annualise(e), p: ok.find((m) => m.id === e.id)?.risk_probability }))
+    .filter((r): r is { annual: number; p: number } => typeof r.p === "number");
+  if (!rows.length) return null;
+  const total = rows.reduce((s, r) => s + r.annual, 0);
+  const weighted = total > 0 ? rows.reduce((s, r) => s + r.p * (r.annual / total), 0) : 0;
+  const material = rows.filter((r) => r.annual >= 500 || (total > 0 && r.annual / total >= 0.1));
+  const worst = material.length ? Math.max(...material.map((r) => r.p)) : 0;
+  return Math.round(100 * (0.6 * weighted + 0.4 * worst));
+}
+
+export const RULES_WEIGHT = 0.7; // final score = 70% explainable rules + 30% ML model
 
 export function assess(profile: Profile, entries: IncomeEntry[], ml?: MlResult[]): Assessment {
   const results = entries.map(scoreEntry);
@@ -338,14 +358,14 @@ export function assess(profile: Profile, entries: IncomeEntry[], ml?: MlResult[]
   }
 
   // 7. ML model second opinion
-  const mlFlagged = (ml || []).filter((m) => m.ok && mlRisky(m.prediction));
-  if (mlFlagged.length) {
+  const mlHigh = (ml || []).filter((m) => m.ok && m.label === "High");
+  if (mlHigh.length) {
     flags.push({
       severity: "warning",
-      title: `ML model flagged ${mlFlagged.length} transaction${mlFlagged.length > 1 ? "s" : ""}`,
+      title: `ML model: ${mlHigh.length} source${mlHigh.length > 1 ? "s" : ""} classified High risk`,
       detail:
-        "Our machine-learning model, trained on transaction data, classifies these transactions as suspicious based on amount, sender type and recurrence. Check them first — they're the ones a bank's monitoring system is most likely to stop.",
-      points: Math.min(20, 10 * mlFlagged.length),
+        "Our machine-learning model, trained on 6,000 synthetic cases built from public AML red flags, puts these sources in the High-risk class. They're the ones a bank's monitoring system is most likely to question. Fix them first.",
+      points: 0,
     });
   }
 
@@ -371,7 +391,9 @@ export function assess(profile: Profile, entries: IncomeEntry[], ml?: MlResult[]
   const base = 0.6 * weighted + 0.4 * worst;
 
   const flagPoints = flags.reduce((s, f) => s + f.points, 0);
-  const score = Math.min(100, Math.round(base + flagPoints));
+  const rulesScore = Math.min(100, Math.round(base + flagPoints));
+  const ms = mlScore(entries, ml);
+  const score = ms === null ? rulesScore : Math.round(RULES_WEIGHT * rulesScore + (1 - RULES_WEIGHT) * ms);
 
   const band =
     score < 25
@@ -382,7 +404,7 @@ export function assess(profile: Profile, entries: IncomeEntry[], ml?: MlResult[]
       ? { label: "Expect questions", tone: "orange" as const, summary: "A bank would likely ask you to explain several items. Fix the red points before you apply." }
       : { label: "High risk — act now", tone: "red" as const, summary: "This looks like what banks flag as suspicious. Read the alerts carefully before moving any money." };
 
-  return { score, band, totalAnnual, entries: results, flags, tips };
+  return { score, rulesScore, mlScore: ms, band, totalAnnual, entries: results, flags, tips };
 }
 
 export const DEMO_PROFILE: Profile = { name: "Lucía Martín", age: 19, status: "working_student", purpose: "rent" };

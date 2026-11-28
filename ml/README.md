@@ -25,7 +25,7 @@ Logistic regression was chosen over the random forest: same accuracy, and every 
 - `POST /api/predict` with `{"transactions": [{...}, ...]}`
 
 ## Deploy on PythonAnywhere
-1. Files → upload `flask_app.py`, `features.py`, `model.json` into `/home/<user>/monkeypr/`
+1. Files → upload `flask_app.py`, `engine.py`, `features.py`, `model.json` into `/home/<user>/monkeypr/`
 2. Web → Add a new web app → Manual configuration → Python 3.10+
 3. WSGI file: replace the content with
    ```python
@@ -34,7 +34,7 @@ Logistic regression was chosen over the random forest: same accuracy, and every 
    from flask_app import app as application
    ```
 4. Reload → open `https://<user>.pythonanywhere.com/api/health`
-5. On Vercel set `ML_API_URL=https://<user>.pythonanywhere.com/api/predict` and redeploy
+5. The website calls `https://monkeypr.pythonanywhere.com/api/assess` by default; to use another host, set `NEXT_PUBLIC_API_BASE=https://<user>.pythonanywhere.com` on Vercel and redeploy
 
 ## Limitations
 - Labels are synthetic: the model learns our encoding of public red flags, not real bank decisions. It needs retraining on real, labelled cases (e.g. from a partner bank) before production.

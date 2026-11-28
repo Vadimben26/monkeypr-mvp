@@ -9,6 +9,7 @@ import {
   PURPOSE_LABEL,
   STATUS_LABEL,
 } from "./risk";
+import { LOGO_DARK_PNG, LOGO_RATIO } from "./logo";
 
 const eur = (n: number) => `EUR ${Math.round(n).toLocaleString("en-GB")}`;
 
@@ -30,10 +31,13 @@ export function buildProofPdf(profile: Profile, a: Assessment, reference: string
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("Monkeypr", M, 14);
+  const logoH = 18;
+  doc.addImage(LOGO_DARK_PNG, "PNG", M, 6, logoH * LOGO_RATIO, logoH);
+  const tx = M + logoH * LOGO_RATIO + 4;
+  doc.text("Monkeypr", tx, 14);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text("Source-of-Funds Statement", M, 21);
+  doc.text("Source-of-Funds Statement", tx, 21);
   doc.text(`Ref. ${reference}`, W - M, 14, { align: "right" });
   doc.text(new Date().toLocaleDateString("en-GB"), W - M, 21, { align: "right" });
 

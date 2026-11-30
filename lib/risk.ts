@@ -193,6 +193,5 @@ export const DEMO_PROFILE: Profile = { name: "Lucía Martín", age: 19, status: 
 export const DEMO_ENTRIES: IncomeEntry[] = [
   { id: "d1", type: "salary", amount: 650, frequency: "monthly", method: "bank_transfer", payer: "employer", evidence: "official" },
   { id: "d2", type: "family_gift", amount: 3000, frequency: "one_off", method: "bank_transfer", payer: "family", evidence: "none" },
-  { id: "d3", type: "resale", amount: 1440, frequency: "irregular", method: "payment_app", payer: "platform", evidence: "statement_only" },
   { id: "d4", type: "other", amount: 950, frequency: "one_off", method: "cash", payer: "friend", evidence: "none" },
 ];
